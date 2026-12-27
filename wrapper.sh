@@ -5,7 +5,8 @@
 #   ./wrapper.sh batch [options]                same as main.py (reads URLs.txt)
 #
 # Downloads, logs and URLs.txt are in the current directory.
-# The image is built if missing; use REBUILD=1 after changing the code.
+# The image is built if missing; use REBUILD=1 after changing the code, or to get
+# the latest security updates.
 #
 # A Slack notification is sent at the end when SLACK_WEBHOOK_URL is set, in the
 # env file or in the environment (which wins). See .env.example.
@@ -133,7 +134,10 @@ command -v docker >/dev/null || { echo "Error: docker is not installed." >&2; ex
 
 if [[ "${REBUILD:-0}" == 1 ]] || ! docker image inspect "$image" >/dev/null 2>&1; then
     echo "Building the image $image..." >&2
-    docker build --tag "$image" "$project_dir" >&2
+    build_options=(--tag "$image")
+    # Without these, the cached base image and packages would be used again
+    [[ "${REBUILD:-0}" == 1 ]] && build_options+=(--pull --no-cache)
+    docker build "${build_options[@]}" "$project_dir" >&2
 fi
 
 script=downloader.py

@@ -172,6 +172,10 @@ automating it.
 
 ## Docker
 
+The image is based on [Wolfi](https://github.com/wolfi-dev)
+(`cgr.dev/chainguard/wolfi-base`), with Python 3.12. Alpine is not used because
+`mini-racer` needs glibc.
+
 ### With the wrapper
 
 `wrapper.sh` takes the same arguments as the application:
@@ -183,7 +187,8 @@ automating it.
 
 - Requirements: Linux, Bash, Docker (usable by your user) and `curl` for Slack.
 - The image `gofile-downloader:latest` is built **only if it is missing**.
-  **After changing the code or updating the repository, use `REBUILD=1`**:
+  **After changing the code or updating the repository, use `REBUILD=1`**. It also pulls
+  the latest base image and packages, without the build cache:
 
   ```bash
   REBUILD=1 ./wrapper.sh <album_url>
@@ -196,7 +201,7 @@ automating it.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `REBUILD` | `0` | `1` builds the image again |
+| `REBUILD` | `0` | `1` builds the image again, with the latest base image and packages |
 | `IMAGE` | `gofile-downloader:latest` | image name |
 | `GOFILE_PASSWORD` | empty | album password |
 | `SLACK_WEBHOOK_URL` | empty | Slack incoming webhook; empty disables notifications |
@@ -217,6 +222,20 @@ docker run --rm --init --user "$(id -u):$(id -g)" -v "$PWD:/data" \
 docker run --rm --init --user "$(id -u):$(id -g)" -v "$PWD:/data" \
     --entrypoint python gofile-downloader /app/main.py
 ```
+
+### Vulnerability scan
+
+With [Trivy](https://trivy.dev), without giving it access to the Docker socket:
+
+```bash
+mkdir -p /tmp/scan && docker save -o /tmp/scan/image.tar gofile-downloader:latest
+docker run --rm -v /tmp/scan:/scan:ro -v trivy-cache:/root/.cache \
+    aquasec/trivy image --input /scan/image.tar
+```
+
+The base image uses the `latest` tag: run `REBUILD=1` now and then to get the fixes.
+Trivy does not inspect the V8 engine bundled in `mini-racer`, so keep that package up
+to date.
 
 ## Slack notifications
 
