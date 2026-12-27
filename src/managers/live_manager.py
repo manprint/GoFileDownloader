@@ -8,6 +8,7 @@ refresh of the live view.
 from __future__ import annotations
 
 import datetime
+import logging
 import time
 
 from rich.align import Align
@@ -19,6 +20,8 @@ from src.version import get_version_string
 
 from .log_manager import LoggerTable
 from .progress_manager import ProgressManager
+
+logger = logging.getLogger(__name__)
 
 
 class LiveManager:
@@ -68,6 +71,11 @@ class LiveManager:
 
     def update_log(self, *, event: str, details: str) -> None:
         """Log an event and refreshes the live display."""
+        failed = event.startswith(("Failed", "Refused", "Missing"))
+        logger.log(
+            logging.ERROR if failed else logging.INFO,
+            "%s: %s", event, details, extra={"ui": True},
+        )
         self.logger_table.log(event, details)
         self.live.update(self._render_live_view())
 

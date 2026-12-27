@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 from downloader import handle_download_process
 from src.config import SESSION_LOG, URLS_FILE, parse_arguments
+from src.execution_log import execution_log
 from src.file_utils import read_file, write_file
 from src.general_utils import clear_terminal
 from src.managers.live_manager import initialize_managers
@@ -33,7 +34,7 @@ def process_urls(urls: list[str], args: Namespace | None = None) -> None:
     live_manager = initialize_managers()
 
     try:
-        with live_manager.live:
+        with execution_log(args), live_manager.live:
             for url in urls:
                 handle_download_process(url, live_manager, args=args)
 

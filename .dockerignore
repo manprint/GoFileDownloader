@@ -1,0 +1,7 @@
+# Only the application goes into the image
+*
+!requirements.txt
+!downloader.py
+!main.py
+!src
+**/__pycache__

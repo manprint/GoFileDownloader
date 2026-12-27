@@ -4,7 +4,8 @@ These configurations aim to improve modularity and readability by consolidating 
 into a single location.
 """
 
-from argparse import ArgumentParser, Namespace
+import re
+from argparse import ArgumentParser, ArgumentTypeError, Namespace
 from collections import deque
 from dataclasses import dataclass, field
 
@@ -16,6 +17,7 @@ from .version import get_version_string
 DOWNLOAD_FOLDER = "Downloads"  # The folder where downloaded files will be stored.
 URLS_FILE = "URLs.txt"         # The file containing the list of URLs to process.
 SESSION_LOG = "session.log"    # The file used to log session errors.
+LOG_FOLDER = "logs"            # The folder with the execution logs.
 
 # ============================
 # API Endpoints
@@ -23,6 +25,7 @@ SESSION_LOG = "session.log"    # The file used to log session errors.
 GOFILE_API = "https://api.gofile.io"            # The base URL for the GoFile API.
 GOFILE_API_ACCOUNTS = f"{GOFILE_API}/accounts"  # The endpoint for GoFile account
                                                 # related operations.
+GOFILE_WT_SCRIPT = "https://gofile.io/js/wt.obf.js"  # Website token generator.
 
 # ============================
 # Command Usage Instructions
@@ -82,16 +85,29 @@ THRESHOLDS = [
 # Default chunk size for files larger than the largest threshold.
 LARGE_FILE_CHUNK_SIZE = 512 * KB
 
+PROGRESS_LOG_SEC = 10  # How often a running download is written in the log.
+
 # ============================
 # HTTP / Network
 # ============================
 # HTTP status codes
 HTTP_STATUS_OK = 200
+HTTP_STATUS_TOO_MANY_REQUESTS = 429
+
+# Protections against an IP ban
+RATE_LIMIT_PAUSE_SEC = 65        # GoFile blocks the requests for about a minute.
+RATE_LIMIT_MAX_STREAK = 6        # Stop after this many rate limits in a row.
+WT_WINDOW_SEC = 14400            # Website token time window (4 hours).
+WT_WINDOW_GUARD_SEC = 30         # Do not sign right after a new window starts.
+CLOCK_SKEW_WARN_SEC = 300        # Warn about a wrong system clock.
+CLOCK_SKEW_FAIL_SEC = 3600       # Stop: the website token would be invalid.
+
+# Folder listing
+LIST_PAGE_SIZE = 100             # Same page size used by the website.
 
 USER_AGENT = "Mozilla/5.0"       # Browser identifier.
 LOCALE = "en-US"                 # Request locale.
-TOKEN_WINDOW_SEC = 14400         # 4-hour window.
-TOKEN_SECRET = "12af056dacea0b"  # Token seed.  # noqa: S105
+WT_SCRIPT_MAX_AGE_SEC = 3600     # Reload the token generator after 1 hour.
 
 # Headers shared across all requests
 COMMON_HEADERS = {
@@ -127,6 +143,18 @@ class ProgressConfig:
 # ============================
 # Argument Parsing
 # ============================
+def parse_size(value: str) -> int:
+    """Convert a size such as '10MB', '500KB' or '2048' into bytes."""
+    units = {"B": 1, "KB": KB, "MB": MB, "GB": 1024 * MB}
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*([KMG]?B)?", value.strip().upper())
+    size = int(float(match[1]) * units[match[2] or "B"]) if match else 0
+
+    if size <= 0:
+        message = f"invalid size '{value}', use for example 500KB, 10MB or 1GB"
+        raise ArgumentTypeError(message)
+
+    return size
+
 def add_common_arguments(parser: ArgumentParser) -> None:
     """Add arguments shared across parsers."""
     parser.add_argument(
@@ -134,6 +162,20 @@ def add_common_arguments(parser: ArgumentParser) -> None:
         type=str,
         default=None,
         help="The directory where the downloaded content will be saved.",
+    )
+    parser.add_argument(
+        "--download-max-size",
+        type=parse_size,
+        default=None,
+        metavar="SIZE",
+        help="Download at most SIZE of each file (e.g. 10MB). "
+        "Truncated files are saved with the .part extension.",
+    )
+    parser.add_argument(
+        "--delete-downloaded-files",
+        action="store_true",
+        help="Refresh mode: download into a temporary folder and delete it "
+        "at the end. Files downloaded previously are not touched.",
     )
     parser.add_argument(
         "--version",

@@ -19,6 +19,7 @@ public and password-protected albums.
 
 - Python 3
 - `requests` - for HTTP requests
+- `mini-racer` - to run the GoFile website token generator
 - `rich` - for progress display in the terminal.
 
 <details>
@@ -138,6 +139,42 @@ python3 main.py --custom-path <custom_path>
 python3 main.py --custom-path /path/to/external/drive
 ```
 
+## Partial Download and Refresh Mode
+
+- `--download-max-size <size>` downloads at most `<size>` of each file (`500KB`, `10MB`, `1GB`). Truncated files are saved with the `.part` extension.
+- `--delete-downloaded-files` downloads into a temporary folder and deletes it at the end. Files downloaded previously are not touched.
+
+Both options work with `downloader.py` and `main.py`:
+
+```bash
+python3 main.py --download-max-size=10MB --delete-downloaded-files
+```
+
+## Docker
+
+`wrapper.sh` takes the same arguments as the application and builds the image if it is missing:
+
+```bash
+./wrapper.sh <album_url> [password] [options]   # downloader.py
+./wrapper.sh batch [options]                    # main.py, reads URLs.txt
+REBUILD=1 ./wrapper.sh <album_url>              # rebuild after changing the code
+```
+
+Downloads, logs and `URLs.txt` are in the current directory.
+
+### Slack notifications
+
+`wrapper.sh` sends the result, the number of downloaded files and the failed ones to a Slack incoming webhook:
+
+```bash
+cp .env.example .env && chmod 600 .env   # then set SLACK_WEBHOOK_URL
+ERROR_ONLY=1 ./wrapper.sh <album_url>    # notify errors only
+```
+
+Environment variables win over `.env`; `ENV_FILE=<path>` reads another file.
+
 ## Logging
+
+Every run is recorded step by step in `logs/executions-<date>_<time>.log` (one file per run), ending with a summary and the result (`OK`, `COMPLETED WITH ERRORS`, `ABORTED`, `CRASHED`, `INTERRUPTED BY THE USER`). Tokens and passwords are not written.
 
 The application logs any issues encountered during the download process in a file named `session_log.txt`. Check this file for any URLs that may have been blocked or had errors.

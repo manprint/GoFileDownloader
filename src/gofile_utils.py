@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import logging
 import sys
-from hashlib import sha256
-from time import time
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import requests
 
@@ -15,11 +13,10 @@ from .config import (
     GOFILE_API,
     GOFILE_API_ACCOUNTS,
     HTTP_STATUS_OK,
-    LOCALE,
-    TOKEN_SECRET,
-    TOKEN_WINDOW_SEC,
-    USER_AGENT,
+    LIST_PAGE_SIZE,
 )
+from .execution_log import mask
+from .gofile_api import call_api
 
 
 def get_content_id(url: str) -> str | None:
@@ -36,11 +33,14 @@ def get_content_id(url: str) -> str | None:
         return None
 
 
-def generate_content_url(content_id: str, password: str | None = None) -> None:
+def generate_content_url(
+    content_id: str, password: str | None = None, page: int = 1,
+) -> str:
     """Generate a URL for accessing content, optionally including a password."""
     base_url = (
         f"{GOFILE_API}/contents/{content_id}"
         "?cache=true&sortField=createTime&sortDirection=1"
+        f"&page={page}&pageSize={LIST_PAGE_SIZE}"
     )
 
     # Only add the password if it's provided
@@ -53,15 +53,6 @@ def generate_content_url(content_id: str, password: str | None = None) -> None:
         return f"{base_url}&{urlencode(query_params)}"
 
     return base_url
-
-
-def generate_website_token(account_token: str) -> str:
-    """Generate the dynamic X-Website-Token."""
-    time_window = str(int(time()) // TOKEN_WINDOW_SEC)
-    token_seed = (
-        f"{USER_AGENT}::{LOCALE}::{account_token}::{time_window}::{TOKEN_SECRET}"
-    )
-    return sha256(token_seed.encode()).hexdigest()
 
 
 def check_response_status(response: requests.Response, filename: str) -> bool:
@@ -82,16 +73,27 @@ def check_response_status(response: requests.Response, filename: str) -> bool:
     return True
 
 
+def is_unauthorized_redirect(url: str) -> bool:
+    """Check whether a download ended on the web page of the file.
+
+    Without authorization GoFile does not return an error: it redirects to
+    https://gofile.io/d/<id>, whose HTML must not be saved as the file.
+    """
+    parts = urlsplit(url)
+    return parts.hostname in ("gofile.io", "www.gofile.io") or parts.path.startswith(
+        "/d/",
+    )
+
+
 def get_account_token() -> str:
     """Retrieve the access token for the created account."""
-    account_response = requests.post(
-        GOFILE_API_ACCOUNTS,
-        headers=COMMON_HEADERS,
-        timeout=10,
-    ).json()
+    logging.getLogger(__name__).info("Creating a guest account")
+    account_response = call_api("POST", GOFILE_API_ACCOUNTS, lambda: COMMON_HEADERS)
 
-    if account_response["status"] != "ok":
-        logging.error("Account creation failed")
+    if account_response.get("status") != "ok":
+        logging.error("Account creation failed: %s", account_response.get("status"))
         sys.exit(1)
 
-    return account_response["data"]["token"]
+    token = account_response["data"]["token"]
+    logging.getLogger(__name__).info("Guest account created, token %s", mask(token))
+    return token
